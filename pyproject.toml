@@ -1,0 +1,89 @@
+[project]
+name = "gff-data-mosher"
+version = "0.1.0"
+description = "Generic GFF/GFF3 data mosher/wrangler library"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Jason Schlesinger", email = "jschlesi@nig.ac.jp" }]
+dependencies = [
+  "click>=8.5.1",
+  "loguru>=0.8.0",
+  "polars>=2.2.0",
+  "pydantic>=2.14.4",
+  "pytest>=9.2.0",
+]
+license = "GPL-3.0-or-later"
+
+[project.scripts]
+gffmosh = "gff_data_mosher.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+managed = true
+package = true
+
+[tool.ruff]
+exclude = [
+  ".git",
+  "__pycache__",
+  "csubellipsoidea",
+  "Inputs",
+  "Expected_results_for_csubellipsoidea",
+  ".venv",
+  ".pytest_cache",
+  "*.ipynb",
+]
+line-length = 101
+
+[tool.ruff.lint]
+select = [
+  "A",
+  "E",
+  "W",   # pycodestyle
+  "I",   # isort
+  "N",   # Naming
+  "C4",  # comprehensions linting
+  "UP",  # pyupgrade - stop doing things the old way
+  "B",   # bugbear - auto-catch common bugs
+  "S",   # bandit - security testing (not necessary here, but good idea)
+  "PT",  # pytest style
+  "RET", # return - prevent unpredictable returns
+  "SIM", # simplify - when there's an easier way
+  "PTH", # enforce the use of pathlib over os.path
+  #"DOC",
+  "D",   # docstring style enforcement
+  "FIX",
+  "TD",  # check todo statements
+]
+
+ignore = [
+  "S101", # assert, needed for pytest
+  "S603", # subprocess calls, used to call blast, etc.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["D100", "D101", "D102", "D103", "D104"]
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.isort]
+profile = "black"
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+]
+docs = [
+    "mkdocs>=1.6.1",
+    "mkdocs-material>=9.8.2",
+    "mkdocstrings-python>=2.0.11",
+]

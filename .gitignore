@@ -1,0 +1,23 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python caches and bytecode
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Build & documentation artifacts
+build/
+dist/
+site/
+
+# Testing & linting caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Cached DataMosher Parquet tables
+*.mosh.*.parquet

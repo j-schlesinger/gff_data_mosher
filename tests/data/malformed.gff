@@ -1,0 +1,6 @@
+## GFF3 test data for development
+## Empty or malformed data
+chr1	.	.	.	.	.	.	.	.
+chr1	.	.	100	200	.	.	.	.
+# This is a comment
+chr1	test	feature	100	200	.	+	.	ID=orphan;Parent=nonexistent

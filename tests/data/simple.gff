@@ -1,0 +1,6 @@
+## GFF3 test data for development
+## Simple hierarchy
+chr1	maker	gene	100	200	.	+	.	ID=gene1;Name=gene1
+chr1	maker	mRNA	100	200	.	+	.	ID=mRNA1;Parent=gene1;Name=mRNA1
+chr1	maker	CDS	120	180	.	+	0	Parent=mRNA1;Dbxref=FaveDB:123
+chr1	maker	exon	100	200	.	+	.	Parent=mRNA1

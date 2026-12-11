@@ -1,0 +1,10 @@
+## GFF3 test data for development
+## Messy/Inconsistent data
+chr1	custom	gene	100	200	.	+	.	ID=gene2
+chr1	custom	mRNA	100	200	.	+	.	ID=mRNA2;Parent=gene2
+chr1	custom	CDS	120	180	.	+	0	Parent=mRNA2;Dbxref=OtherDB:456
+chr2	custom	gene	500	600	.	-	.	ID=gene3
+chr2	custom	mRNA	500	600	.	-	.	ID=mRNA3;Parent=gene3
+chr2	custom	CDS	520	580	.	-	1	Parent=mRNA3
+chr2	custom	exon	500	600	.	-	.	Parent=mRNA3
+chr2	custom	exon	650	700	.	-	.	Parent=mRNA3
