@@ -21,14 +21,16 @@ given their context.
 Not just context in a sequence, but academic context or cultural context.
 This is generally not an issue, but when processing many GFF files
 automatically, it can become difficult to determine what the "right" name is.
-This tool was birthed in the environment to serve that need
+This tool was birthed in the environment to serve that need.
 
 ### What is "moshing"?
 
 Moshing is a form of dance where people shove into each other in a "mosh pit."
 It is chaotic and often violent.
-Data moshing is in contrast to "data wrangling" in that it is a chaotic
-mess of data from multiple different sources which may not play nicely together.
+Data moshing originally referred to a process of editing video files in a way
+that completely disrespects the format standards to produce intentionally
+glitchy effects.
+I'm extending this disrespect of the format standards to this tool as well.
 
 GFF Data Mosher looks at the GFF data and tries to parse the hierarchy,
 metadata, and attributes into a single data structure.

@@ -53,22 +53,18 @@ def _resolve_column_mapping(columns: list[str]) -> tuple[str, ...]:
     raise ValueError(msg)
 
 
-def _format_gff_field(value: object) -> str:
-    """Format a single GFF3 cell value, replacing `None` or empty strings with `.`.
+def generate_gff_polars(features: pl.LazyFrame, attributes: pl.LazyFrame) -> pl.LazyFrame:
+    """Generate a Polars LazyFrame from the features and attributes tables.
 
     Args:
-        value: Cell value from a Polars row.
-
-    Returns:
-        GFF3-compliant string representation of the field.
+        features: LazyFrame of Features from GFF
+        attributes: LazyFrame of attributes table for GFF
     """
-    if value is None or value == "":
-        return "."
-    return str(value)
+    raise NotImplementedError()
 
 
 def write_gff_from_polars(
-    df: pl.DataFrame,
+    df: pl.LazyFrame,
     output: typing.TextIO,
     *,
     include_header: bool = False,
@@ -88,16 +84,14 @@ def write_gff_from_polars(
     Raises:
         ValueError: If `df` does not contain the required GFF3 columns.
     """
-    logger.info(f"Writing {df.height} GFF3 row(s) to output stream")
+    logger.info(f"Writing GFF3 row(s) to output stream")
     try:
-        ordered_cols = _resolve_column_mapping(df.columns)
+        ordered_cols = _resolve_column_mapping(df.collect_schema().names())
         logger.debug(f"Formatting GFF3 output using columns {ordered_cols}")
         if include_header:
             output.write("##gff-version 3\n")
         projected = df.select(ordered_cols)
-        for row in projected.iter_rows():
-            fields = "\t".join(_format_gff_field(val) for val in row)
-            output.write(f"{fields}\n")
+        projected.sink_csv(output, null_value=".", separator="\t", include_header=False)
         logger.debug("Successfully wrote GFF3 lines")
     except Exception as err:
         logger.error(f"Failed to write GFF data: {err}")
@@ -120,7 +114,7 @@ def write_gff(
     Raises:
         ValueError: If `frame` lacks required GFF3 columns.
     """
-    df = frame.collect() if isinstance(frame, pl.LazyFrame) else frame
+    df = frame.lazy() if isinstance(frame, pl.DataFrame) else frame
     if isinstance(output, Path):
         logger.info(f"Writing GFF3 file to path: {output}")
         with output.open("w", encoding="utf-8") as handle:

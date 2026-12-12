@@ -9,10 +9,10 @@ from gff_data_mosher.gff_writer import write_gff, write_gff_from_polars
 
 
 def test_write_gff_from_polars_lowercase_columns() -> None:
-    """Test writing GFF3 rows from a DataFrame with lowercase GFF column names.
+    """Test writing GFF3 rows from a LazyFrame with lowercase GFF column names.
 
     Testing: `gff_writer.write_gff_from_polars`.
-    Input: A Polars DataFrame with lowercase columns (`seqid`, `source`, `type`, `start`,
+    Input: A Polars LazyFrame with lowercase columns (`seqid`, `source`, `type`, `start`,
         `end`, `score`, `strand`, `phase`, `attributes`).
     Expected Output: A tab-delimited 9-column GFF3 line written to the output stream.
     """
@@ -27,7 +27,7 @@ def test_write_gff_from_polars_lowercase_columns() -> None:
         "phase": ["."],
         "attributes": ["ID=gene1;Name=test"],
     }
-    df = pl.DataFrame(data)
+    df = pl.LazyFrame(data)
 
     output = io.StringIO()
     write_gff_from_polars(df, output)
@@ -40,11 +40,11 @@ def test_write_gff_from_polars_extract_schema_and_nulls() -> None:
     """Test writing GFF3 rows from `extract_gff` PascalCase columns with nulls and header.
 
     Testing: `gff_writer.write_gff_from_polars` with `include_header=True`.
-    Input: A Polars DataFrame using PascalCase columns (`SequenceID`, `FeatureType`, etc.)
+    Input: A Polars LazyFrame using PascalCase columns (`SequenceID`, `FeatureType`, etc.)
         where `Start` and `End` contain `None`.
     Expected Output: Output starts with `##gff-version 3` and renders `None` fields as `.`.
     """
-    df = pl.DataFrame(
+    df = pl.LazyFrame(
         {
             "SequenceID": ["chr1"],
             "Source": ["."],
@@ -66,24 +66,24 @@ def test_write_gff_from_polars_extract_schema_and_nulls() -> None:
 
 
 def test_write_gff_missing_columns_raises() -> None:
-    """Test error handling when DataFrame lacks required GFF columns.
+    """Test error handling when LazyFrame lacks required GFF columns.
 
     Testing: `gff_writer.write_gff_from_polars` validation.
-    Input: A DataFrame missing required GFF columns.
+    Input: A LazyFrame missing required GFF columns.
     Expected Output: Raises `ValueError`.
     """
-    bad_df = pl.DataFrame({"SequenceID": ["chr1"]})
+    bad_df = pl.LazyFrame({"SequenceID": ["chr1"]})
     with pytest.raises(ValueError, match="Missing required GFF columns"):
         write_gff_from_polars(bad_df, io.StringIO())
 
 
 def test_write_gff_lazyframe_to_path_and_stream(tmp_path: Path) -> None:
-    """Test `write_gff` writing a LazyFrame to a file path and a DataFrame to a stream.
+    """Test `write_gff` writing a LazyFrame to a file path and a LazyFrame to a stream.
 
     Testing: `gff_writer.write_gff` for both `Path` and `TextIO` outputs.
     Input: LazyFrame read from `tests/data/simple.gff`, a temporary output `Path`, and a
         `StringIO` buffer.
-    Expected Output: Both outputs begin with `##gff-version 3` and contain all 4 GFF3 rows.
+    Expected Output: Both outputs begin with `##gff-version 3` and contain all 5 GFF3 rows.
     """
     lf = get_gff_as_lazyframe(Path("tests/data/simple.gff"))
     out_path = tmp_path / "written.gff"
@@ -92,7 +92,7 @@ def test_write_gff_lazyframe_to_path_and_stream(tmp_path: Path) -> None:
 
     lines = out_path.read_text().splitlines()
     assert lines[0] == "##gff-version 3"
-    assert len(lines) == 5
+    assert len(lines) == 6
     assert lines[1].startswith("chr1\tmaker\tgene\t100\t200\t.\t+\t.\tID=gene1;Name=gene1")
 
     stream = io.StringIO()

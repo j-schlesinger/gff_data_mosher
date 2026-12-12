@@ -57,8 +57,8 @@ def test_get_full_hierarchy_ancestors_siblings_and_missing_parent() -> None:
     exon_row = simple_h.filter(pl.col("FeatureType") == "exon")
     assert cds_row["Parents"][0].to_list() == ["gene1", "mRNA1"]
     assert exon_row["Parents"][0].to_list() == ["gene1", "mRNA1"]
-    assert cds_row["Siblings"][0].to_list() == [exon_row["ID"][0]]
-    assert exon_row["Siblings"][0].to_list() == [cds_row["ID"][0]]
+    assert cds_row["Siblings"][0].to_list() == [exon_row["ID"][0], cds_row["ID"][1]]
+    assert exon_row["Siblings"][0].to_list() == [cds_row["ID"][0], cds_row["ID"][1]]
 
     gene_row = simple_h.filter(pl.col("ID") == "gene1")
     assert gene_row["Parents"][0].to_list() == []

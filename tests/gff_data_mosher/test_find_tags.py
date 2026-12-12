@@ -18,12 +18,10 @@ def test_get_all_tags_from_frame_simple() -> None:
 
     assert set(tags_df.columns) == {"Tag", "FeatureType", "Count", "ExampleValues"}
 
-    cds_dbxref = tags_df.filter(
-        (pl.col("FeatureType") == "CDS") & (pl.col("Tag") == "Dbxref")
-    )
+    cds_dbxref = tags_df.filter((pl.col("FeatureType") == "CDS") & (pl.col("Tag") == "Dbxref"))
     assert cds_dbxref.height == 1
-    assert cds_dbxref["Count"][0] == 1
-    assert cds_dbxref["ExampleValues"][0].to_list() == ["FaveDB:123"]
+    assert cds_dbxref["Count"][0] == 2
+    assert cds_dbxref["ExampleValues"][0].to_list() == ["FaveDB:1234", "FaveDB:123"]
 
 
 def test_get_all_tags_caps_example_values_at_ten(tmp_path: Path) -> None:
@@ -35,16 +33,13 @@ def test_get_all_tags_caps_example_values_at_ten(tmp_path: Path) -> None:
     """
     gff_file = tmp_path / "many_genes.gff"
     lines = [
-        f"chr1\tmaker\tgene\t{i * 10}\t{i * 10 + 5}\t.\t+\t.\tID=gene_{i}\n"
-        for i in range(1, 16)
+        f"chr1\tmaker\tgene\t{i * 10}\t{i * 10 + 5}\t.\t+\t.\tID=gene_{i}\n" for i in range(1, 16)
     ]
     gff_file.write_text("".join(lines))
 
     lf = get_gff_as_lazyframe(gff_file)
     tags_df = get_all_tags_from_frame(lf).collect()
 
-    gene_id_row = tags_df.filter(
-        (pl.col("FeatureType") == "gene") & (pl.col("Tag") == "ID")
-    )
+    gene_id_row = tags_df.filter((pl.col("FeatureType") == "gene") & (pl.col("Tag") == "ID"))
     assert gene_id_row["Count"][0] == 15
     assert len(gene_id_row["ExampleValues"][0]) == 10

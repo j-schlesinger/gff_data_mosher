@@ -18,18 +18,18 @@ def test_get_gff_as_lazyframe_simple() -> None:
     """Test parsing a valid GFF3 file into a LazyFrame.
 
     Testing: `extract_gff.get_gff_as_lazyframe`.
-    Input: `tests/data/simple.gff` containing 4 valid GFF3 feature rows and comment lines.
-    Expected Output: A collected DataFrame of 4 rows with 9 standard GFF columns plus
+    Input: `tests/data/simple.gff` containing 5 valid GFF3 feature rows and comment lines.
+    Expected Output: A collected DataFrame of 5 rows with 9 standard GFF columns plus
         `att_keys` and `att_vals` lists of equal length on every row.
     """
     gff_path = Path("tests/data/simple.gff")
     df = get_gff_as_lazyframe(gff_path).collect()
 
-    assert df.height == 4
-    assert df["SequenceID"].to_list() == ["chr1", "chr1", "chr1", "chr1"]
-    assert df["FeatureType"].to_list() == ["gene", "mRNA", "CDS", "exon"]
-    assert df["Start"].to_list() == [100, 100, 120, 100]
-    assert df["End"].to_list() == [200, 200, 180, 200]
+    assert df.height == 5
+    assert df["SequenceID"].to_list() == ["chr1", "chr1", "chr1", "chr1", "chr1"]
+    assert df["FeatureType"].to_list() == ["gene", "mRNA", "CDS", "CDS", "exon"]
+    assert df["Start"].to_list() == [100, 100, 120, 120, 100]
+    assert df["End"].to_list() == [200, 200, 170, 180, 200]
     assert df["att_keys"][0].to_list() == ["ID", "Name"]
     assert df["att_vals"][0].to_list() == ["gene1", "gene1"]
 
@@ -44,8 +44,7 @@ def test_get_gff_as_lazyframe_malformed_and_edge_attributes(tmp_path: Path) -> N
     """
     gff_file = tmp_path / "edge.gff"
     gff_file.write_text(
-        "chr1\t.\t.\t.\t.\t.\t.\t.\t.\n"
-        "chr1\tsrc\tgene\t10\t20\t.\t+\t.\tID=g1;Note=a=b;\n"
+        "chr1\t.\t.\t.\t.\t.\t.\t.\t.\nchr1\tsrc\tgene\t10\t20\t.\t+\t.\tID=g1;Note=a=b;\n"
     )
 
     df = get_gff_as_lazyframe(gff_file).collect()

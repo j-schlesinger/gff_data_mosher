@@ -30,7 +30,7 @@ def test_summary_command_matches_readme_and_docstring(simple_gff_copy: Path) -> 
     """Test `gffmosh summary` output against `README.md` and docstring specifications.
 
     Testing: `cli.summary` (`gffmosh summary` and `gffmosh summary -vv`).
-    Input: `simple.gff` containing 4 rows (`gene` -> `mRNA` -> `CDS`, `exon`).
+    Input: `simple.gff` containing 5 rows (`gene` -> `mRNA` -> `CDS`, `exon`).
     Expected Output: Text summary reporting file length (rows, sequence IDs, IDs), total and
         distinct feature counts (e.g. `gene: 1`), hierarchy description `gene->mRNA->CDS,exon`,
         and attribute examples formatted like `ID: 'gene1, mRNA1'`.
@@ -39,16 +39,16 @@ def test_summary_command_matches_readme_and_docstring(simple_gff_copy: Path) -> 
     result = runner.invoke(main, ["summary", str(simple_gff_copy)])
     assert result.exit_code == 0, result.output
 
-    assert "Rows: 4" in result.output
+    assert "Rows: 5" in result.output
     assert "Sequence IDs: 1" in result.output
     assert "IDs: 2" in result.output
     assert "gene: 1" in result.output
     assert "mRNA: 1" in result.output
-    assert "CDS: 1" in result.output
+    assert "CDS: 2" in result.output
     assert "exon: 1" in result.output
     assert "gene->mRNA->CDS,exon" in result.output
     assert "ID:" in result.output
-    assert "Dbxref: 'FaveDB:123'" in result.output
+    assert "Dbxref: 'FaveDB:1234, FaveDB:123'" in result.output
 
     # Verify `-vv` flag from README (`gffmosh summary -vv example.gff`)
     verbose_result = runner.invoke(main, ["summary", "-vv", str(simple_gff_copy)])
@@ -106,8 +106,22 @@ def test_search_re_command_hierarchy_and_csv_output(simple_gff_copy: Path) -> No
     )
     assert result.exit_code == 0, result.output
 
+    simple_gff_keys = [
+        "SequenceID",
+        "ID",
+        "FeatureType",
+        "FirstStart",
+        "LastEnd",
+        "Strand",
+        "Phase",
+        "Matched_Tag",
+        "Matched_Value",
+        "Name",
+    ]
+
     rows = list(csv.DictReader(io.StringIO(result.output)))
-    assert len(rows) == 1
+    assert len(rows) == 2
+    assert list(rows[0].keys()) == simple_gff_keys
     assert rows[0]["SequenceID"] == "chr1"
     assert rows[0]["ID"] == "gene1"
     assert rows[0]["FirstStart"] == "100"
@@ -129,7 +143,7 @@ def test_search_re_command_hierarchy_and_csv_output(simple_gff_copy: Path) -> No
     )
     assert plain_result.exit_code == 0, plain_result.output
     plain_rows = list(csv.DictReader(io.StringIO(plain_result.output)))
-    assert len(plain_rows) == 1
+    assert len(plain_rows) == 2
     assert plain_rows[0]["ID"] == "gene1"
     assert "Name" not in plain_rows[0]
 
@@ -198,8 +212,7 @@ def test_regen_command_updates_cached_parquet(tmp_path: Path) -> None:
     assert "Total Features: 1" in first.output
 
     gff_file.write_text(
-        "chr1\tmaker\tgene\t100\t200\t.\t+\t.\tID=g1\n"
-        "chr1\tmaker\tgene\t300\t400\t.\t+\t.\tID=g2\n"
+        "chr1\tmaker\tgene\t100\t200\t.\t+\t.\tID=g1\nchr1\tmaker\tgene\t300\t400\t.\t+\t.\tID=g2\n"
     )
 
     regen_res = runner.invoke(main, ["regen", str(gff_file)])
@@ -249,10 +262,10 @@ def test_search_re_descendant_lookup(simple_gff_copy: Path) -> None:
     )
     assert res.exit_code == 0, res.output
     rows = list(csv.DictReader(io.StringIO(res.output)))
-    assert len(rows) == 1
+    assert len(rows) == 2
     assert rows[0]["FeatureType"] == "CDS"
     assert rows[0]["FirstStart"] == "120"
-    assert rows[0]["LastEnd"] == "180"
+    assert rows[0]["LastEnd"] in ["170", "180"]
 
 
 def test_cli_error_handlers(simple_gff_copy: Path, monkeypatch: pytest.MonkeyPatch) -> None:

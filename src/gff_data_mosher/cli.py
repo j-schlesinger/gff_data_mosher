@@ -7,6 +7,7 @@ from typing import Any
 import click
 import polars as pl
 from loguru import logger
+from polars.selectors import empty
 
 from gff_data_mosher.dbxderef import dereference_from_gff3_file
 from gff_data_mosher.extract_gff import ensure_mosh_tables, load_mosh_tables
@@ -98,35 +99,25 @@ def build_summary_text(gff_file: Path, *, verbose: int = 0) -> str:
         seq_list: list[str] = []
         explicit_id_count = 0
     else:
-        row_count = (
-            real_features.select(pl.col("_file_rows").explode().n_unique()).item() or 0
-        )
+        row_count = real_features.select(pl.col("_file_rows").explode().n_unique()).item() or 0
         seq_list = (
             real_features.select(pl.col("SequenceID").drop_nulls().unique(maintain_order=True))
             .to_series()
             .to_list()
         )
-        explicit_id_count = real_features.filter(
-            ~pl.col("ID").str.starts_with("_row_")
-        ).height
+        explicit_id_count = real_features.filter(~pl.col("ID").str.starts_with("_row_")).height
 
-    feature_counts_df = (
-        real_features.group_by("FeatureType", maintain_order=True)
-        .agg(Count=pl.len())
+    feature_counts_df = real_features.group_by("FeatureType", maintain_order=True).agg(
+        Count=pl.len()
     )
-    feature_pairs = [
-        f"{ftype}: {cnt}" for ftype, cnt in feature_counts_df.iter_rows()
-    ]
+    feature_pairs = [f"{ftype}: {cnt}" for ftype, cnt in feature_counts_df.iter_rows()]
 
     hierarchies = format_hierarchies(hierarchy_df)
 
     max_examples = 10 if verbose >= 1 else 3
-    tag_rollup = (
-        tags_df.group_by("Tag", maintain_order=True)
-        .agg(
-            TotalCount=pl.col("Count").sum(),
-            Examples=pl.col("ExampleValues").explode().drop_nulls().unique(maintain_order=True),
-        )
+    tag_rollup = tags_df.group_by("Tag", maintain_order=True).agg(
+        TotalCount=pl.col("Count").sum(),
+        Examples=pl.col("ExampleValues").explode().drop_nulls().unique(maintain_order=True),
     )
 
     lines: list[str] = [
@@ -156,6 +147,7 @@ def build_summary_text(gff_file: Path, *, verbose: int = 0) -> str:
     )
 
     if tag_rollup.is_empty():
+        logger.warning("Tag rollup is empty for GFF")
         lines.append("  None")
     else:
         for tag, total_cnt, examples in tag_rollup.iter_rows():
@@ -185,29 +177,41 @@ def execute_search_re(config: SearchReConfig) -> str:
         CSV-formatted string of matching target features.
     """
     tables = load_mosh_tables(config.gff_file)
-    features_df = tables["features"].collect()
-    hierarchy_df = tables["hierarchy"].collect()
-    attributes_df = tables["attributes"].collect()
+    features_df = tables["features"]  # .collect()
+    hierarchy_df = tables["hierarchy"]  # .collect()
+    attributes_df = tables["attributes"]  # .collect()
 
-    matched_ids_series = (
+    matched_tags = (
         attributes_df.filter(pl.col("Value").str.contains(config.match))
-        .select(pl.col("IDs").explode().unique(maintain_order=True))
-    )
-    matched_ids: set[str] = (
-        set(matched_ids_series.to_series().to_list())
-        if not matched_ids_series.is_empty()
-        else set()
+        .rename({"Tag": "Matched_Tag", "Value": "Matched_Value"})
+        .explode("IDs")
+        .rename({"IDs": "Tagged_ID"})
     )
 
-    candidate_ids: set[str] = set(matched_ids)
-    if matched_ids and not hierarchy_df.is_empty():
-        for fid, parents in hierarchy_df.select("ID", "Parents").iter_rows():
-            fid_str = str(fid)
-            parent_list = [str(p) for p in (parents or [])]
-            if fid_str in matched_ids:
-                candidate_ids.update(parent_list)
-            if any(p in matched_ids for p in parent_list):
-                candidate_ids.add(fid_str)
+    candidate_ids = (
+        hierarchy_df.select("ID", "Parents")
+        .with_columns(Parents=pl.col("Parents").list.concat(pl.col("ID")))
+        .explode("Parents", empty_as_null=True)
+        .rename({"Parents": "Parent"})
+        .join(matched_tags, left_on="Parent", right_on="Tagged_ID", how="left")
+        .group_by("ID")
+        .agg(
+            pl.col("Parent"),
+            pl.col("Matched_Tag"),
+            pl.col("Matched_Value"),
+        )
+        .filter(pl.col("Matched_Value").list.filter(pl.element().is_not_null()).list.len() > 0)
+        .with_columns(
+            Matched_Tag=pl.col("Matched_Tag").list.filter(pl.element().is_not_null()).list.first(),
+            Matched_Value=pl.col("Matched_Value")
+            .list.filter(pl.element().is_not_null())
+            .list.first(),
+        )
+        .explode("Parent")
+        .select("Parent", "Matched_Tag", "Matched_Value")
+        .rename({"Parent": "ID"})
+        .unique()
+    )
 
     base_cols = [
         "SequenceID",
@@ -217,31 +221,50 @@ def execute_search_re(config: SearchReConfig) -> str:
         "LastEnd",
         "Strand",
         "Phase",
+        "Matched_Tag",
+        "Matched_Value",
     ]
-    target_df = features_df.filter(
-        (pl.col("FeatureType") == config.feature)
-        & pl.col("ID").is_in(sorted(candidate_ids))
-    ).select(base_cols)
+    target_df = (
+        features_df.filter(pl.col("FeatureType") == config.feature)
+        .join(candidate_ids, on="ID")
+        .select(base_cols)
+    )
 
-    if config.with_attributes and not target_df.is_empty() and not attributes_df.is_empty():
-        target_id_list = target_df["ID"].to_list()
+    if (
+        config.with_attributes
+        and not target_df.first().collect().is_empty()
+        and not attributes_df.first().collect().is_empty()
+    ):
+        logger.debug("Extracting attributes for reporting")
         long_attrs = (
-            attributes_df.explode("IDs")
+            attributes_df.explode("IDs", empty_as_null=False)
             .rename({"IDs": "ID"})
-            .filter(pl.col("ID").is_in(target_id_list) & ~pl.col("Tag").is_in(base_cols))
-            .group_by("ID", "Tag", maintain_order=True)
+            .filter(pl.col("Tag") != "ID")
+            .join(target_df, on="ID", how="right")
+            .group_by(base_cols + ["Tag"], maintain_order=True)
             .agg(pl.col("Value").str.join(",").alias("Value"))
         )
-        if not long_attrs.is_empty():
-            wide_attrs = long_attrs.pivot(
-                on="Tag",
-                index="ID",
-                values="Value",
-                aggregate_function="first",
-            )
-            target_df = target_df.join(wide_attrs, on="ID", how="left")
+        tag_cols = (
+            long_attrs.filter(pl.col("FeatureType") == config.feature)
+            .select(pl.col("Tag").unique())
+            .collect()["Tag"]
+            .to_list()
+        )
+        if long_attrs.first().collect().is_empty():
+            logger.error("Attributes table is empty")
+            raise Exception("Unable to complete search with attributes: attributes table is empty")
+        wide_attrs = long_attrs.pivot(
+            on="Tag",
+            index=base_cols,
+            values="Value",
+            aggregate_function="first",
+            on_columns=tag_cols,
+        )
+        target_df = wide_attrs
+    buffer = io.StringIO()
 
-    return target_df.write_csv()
+    target_df.sink_csv(buffer)
+    return buffer.getvalue()
 
 
 @click.group()
@@ -302,6 +325,7 @@ def summary(gff_filename: Path, verbose: int) -> None:
     help="Target feature type to extract (e.g. gene, mRNA, CDS).",
 )
 @click.option(
+    "-w",
     "--with_attributes",
     "--with-attributes",
     "with_attributes",
@@ -368,7 +392,7 @@ def dbxderef(db: str, gff_filename: Path) -> None:
     logger.info(f"Dereferencing {gff_filename} using database '{db}'")
     try:
         config = DbxDerefConfig(gff_file=gff_filename, db=db)
-        df = dereference_from_gff3_file(config.gff_file, config.db).collect()
+        df = dereference_from_gff3_file(config.gff_file, config.db)
         buffer = io.StringIO()
         write_gff_from_polars(df, buffer, include_header=True)
         click.echo(buffer.getvalue(), nl=False)

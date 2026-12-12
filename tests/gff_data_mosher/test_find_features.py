@@ -11,13 +11,13 @@ def test_get_all_features_simple() -> None:
     Testing: `extract_gff.get_all_features_from_frame` (Table 1: Features).
     Input: `tests/data/simple.gff` containing explicit IDs (`gene1`, `mRNA1`) and anonymous
         `CDS` and `exon` rows.
-    Expected Output: DataFrame with 4 features, explicit IDs preserved, synthetic row IDs
+    Expected Output: DataFrame with 5 features, explicit IDs preserved, synthetic row IDs
         generated for rows without `ID`, and `Regions` typed as `List(Array(UInt32, 2))`.
     """
     lf = get_gff_as_lazyframe(Path("tests/data/simple.gff"))
     features = get_all_features_from_frame(lf).collect()
 
-    assert features.height == 4
+    assert features.height == 5
     assert set(features.columns) >= {
         "ID",
         "SequenceID",

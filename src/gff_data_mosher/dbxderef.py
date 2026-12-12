@@ -40,9 +40,6 @@ def dereference_from_gff3_file(gff3_filename: Path, database: str) -> pl.LazyFra
         frame = generate_attributes_struct(get_gff_as_lazyframe(config.gff_file))
         return (
             frame.with_columns(
-                _att_pairs=pl.col("Attributes")
-                .fill_null("")
-                .str.extract_all(r"[^;=\s]+=[^;]*"),
                 _dbxref_id=extract_attribute_values("Dbxref", split_commas=True)
                 .list.eval(
                     pl.when(pl.element().str.starts_with(db_prefix)).then(
@@ -51,25 +48,24 @@ def dereference_from_gff3_file(gff3_filename: Path, database: str) -> pl.LazyFra
                 )
                 .list.drop_nulls()
                 .list.first(),
-            )
-            .with_columns(
-                _renamed_pairs=pl.col("_att_pairs").list.eval(
-                    pl.when(pl.element().str.starts_with("Name="))
-                    .then(pl.element().str.replace(r"^Name=", "deref_name="))
-                    .otherwise(pl.element())
-                )
+                _deref_name=extract_attribute_values("Name").list.first(),
+                _att_pairs=pl.col("Attributes")
+                .fill_null("")
+                .str.extract_all(r"[^;=\s]+=[^;]*")
+                .list.filter(pl.element().str.starts_with("Name=").not_()),
             )
             .with_columns(
                 Attributes=pl.when(pl.col("_dbxref_id").is_not_null())
                 .then(
                     pl.concat_list(
-                        pl.col("_renamed_pairs"),
+                        pl.col("_att_pairs"),
+                        pl.concat_list(pl.format("deref_name={}", pl.col("_deref_name"))),
                         pl.concat_list(pl.format("Name={}", pl.col("_dbxref_id"))),
                     ).list.join(";")
                 )
                 .otherwise(pl.col("Attributes"))
             )
-            .drop("_att_pairs", "_dbxref_id", "_renamed_pairs")
+            .drop("_dbxref_id", "_deref_name", "_att_pairs")
         )
     except Exception as err:
         logger.error(f"Failed to dereference Dbxref '{database}' in {gff3_filename}: {err}")
